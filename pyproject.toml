@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dosediff"
+version = "0.1.0"
+description = "Find doses, units and numbers that changed in a medical translation (English, Persian, Italian)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Amir Hashemi" }]
+keywords = ["translation", "medical", "persian", "farsi", "italian", "dosage", "quality-assurance"]
+
+[project.urls]
+Repository = "https://github.com/sam34makes/dosediff"
+
+[project.scripts]
+dosediff = "dosediff.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dosediff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
