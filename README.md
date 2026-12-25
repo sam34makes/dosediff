@@ -79,7 +79,7 @@ These are small, synthetic sets. No independent native speaker has checked them,
 | [Okapi CheckMate](https://okapiframework.org/wiki/index.php/CheckMate) | Quality checks for many translation file formats, with patterns you write yourself | General purpose. Its page describes no dose or unit check |
 | [Duckling](https://github.com/facebookincubator/duckling) | Turns text into structured numbers, durations, volumes and more | Reads one text and does not compare two. For Persian it [lists numerals only](https://github.com/facebookincubator/duckling/blob/main/Duckling/Dimensions/FA.hs) |
 
-They are broader and more mature. DoseDiff does one narrow job: doses in English, Persian and Italian.
+They cover much more. DoseDiff does one narrow job: doses in English, Persian and Italian.
 
 ## Limits
 
