@@ -33,6 +33,15 @@ def kinds(source, target, lang, **options):
             "Lava i denti due volte al giorno. Una delle due volte la sera.",
             "it",
         ),
+        ("Take 10 mg once a week.", "Prenda 10 mg una volta la settimana.", "it"),
+        ("Take 10 mg once a week.", "هفته‌ای یک بار ۱۰ میلی‌گرم بخورید.", "fa"),
+        ("Take 5 mg every other day.", "یک روز در میان ۵ میلی‌گرم بخورید.", "fa"),
+        ("Take one tablet every day at 8.", "هر روز در ساعت ۸ یک قرص بخورید.", "fa"),
+        ("You are 32 weeks pregnant.", "شما در هفته ۳۲ بارداری هستید.", "fa"),
+        ("Maximum 4 g/day.", "حداکثر روزانه ۴ گرم.", "fa"),
+        ("Run at 50 mL/h.", "با سرعت ۵۰ میلی‌لیتر در ساعت.", "fa"),
+        ("If you miss a tablet, wait.", "Se dimentica la compressa, aspetti.", "it"),
+        ("Take 5 mg once a day.", "روزانه ۵ میلی‌گرم بخورید.", "fa"),
     ],
 )
 def test_faithful_translations_have_no_findings(source, target, lang):
@@ -52,6 +61,42 @@ def test_faithful_translations_have_no_findings(source, target, lang):
         ("Take two tablets.", "Prenda 3 compresse.", "it", "value_changed"),
         ("Take 5 mg for 7 days.", "Prenda 5 mg.", "it", "missing"),
         ("Take 5 mg.", "Prenda 5 mg per 7 giorni.", "it", "added"),
+        # A decimal mark without a zero.
+        ("Take .5 mg.", "Prenda 5 mg.", "it", "value_changed"),
+        ("Take 5 mg.", "٫۵ میلی‌گرم بخورید.", "fa", "value_changed"),
+        # Capital letters.
+        ("TAKE 50 MCG", "PRENDA 50 MG", "it", "unit_changed"),
+        # A dose per kg, per m² or per hour.
+        ("Give 80 units/kg.", "Dare 80 unità.", "it", "unit_changed"),
+        ("Give 5 mcg/kg.", "۵ میکروگرم تزریق کنید.", "fa", "unit_changed"),
+        ("Give 75 mg/m2.", "Dare 75 mg.", "it", "unit_changed"),
+        ("Infuse at 50 mL/h.", "Infondere a 50 mL/min.", "it", "unit_changed"),
+        ("Infuse at 50 mL/h.", "Infondere 50 mL.", "it", "missing"),
+        # How often.
+        ("Take 10 mg once a week.", "Prenda 10 mg una volta al giorno.", "it", "unit_changed"),
+        ("Take 10 mg once a week.", "روزی یک بار ۱۰ میلی‌گرم بخورید.", "fa", "unit_changed"),
+        ("Take 10 mg weekly.", "Prenda 10 mg.", "it", "missing"),
+        ("Take 5 mg every other day.", "هر روز ۵ میلی‌گرم بخورید.", "fa", "unit_changed"),
+        (
+            "Take 10 mg weekly and 5 mg daily.",
+            "Prenda 10 mg al giorno e 5 mg al giorno.",
+            "it",
+            "unit_changed",
+        ),
+        ("Take 5 mg for one week.", "Prenda 5 mg per un mese.", "it", "unit_changed"),
+        # A lost dose is not explained by the same number in "two days".
+        (
+            "2 tablets in the morning and 2 tablets at night for 2 days.",
+            "2 compresse al mattino per due giorni.",
+            "it",
+            "missing",
+        ),
+        ("Three tablets for three days.", "Per tre giorni.", "it", "missing"),
+        ("Take one tablet daily.", "Prenda ogni giorno.", "it", "missing"),
+        # Spoons and other dose forms.
+        ("Take one teaspoon.", "Prenda un cucchiaio.", "it", "unit_changed"),
+        ("Take two teaspoons.", "سه قاشق چای‌خوری بخورید.", "fa", "value_changed"),
+        ("Apply one patch.", "Applichi due cerotti.", "it", "value_changed"),
     ],
 )
 def test_changed_quantities(source, target, lang, kind):

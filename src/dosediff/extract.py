@@ -165,7 +165,11 @@ def _unit_first(text: str, found: list[Quantity]) -> list[Quantity]:
 
 
 def has_word(text: str, lang: str, value: Decimal) -> bool:
-    """Whether a number word for value appears anywhere, with or without a unit."""
+    """Whether a number word for value appears without a unit, as in "due spruzzi ... e due"."""
+    text = text.translate(CLEAN)
+    for q in extract(text, lang):
+        if q.unit:  # already counted as a quantity of its own
+            text = text[: q.start] + "\n" * len(q.text) + text[q.start + len(q.text) :]
     if value == Decimal("0.5"):
         return any(m["half"] for m in _PARTS[lang].finditer(text))
     words = [re.escape(w) for w, v in WORDS[lang].items() if v == value]
