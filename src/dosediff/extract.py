@@ -10,10 +10,21 @@ from .units import LANGUAGES, Unit, match_unit
 from .words import WORDS, pattern, value_of
 
 _ASCII = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+# Same length, so positions still point into the text: direction marks and zero-width spaces
+# become spaces, and the Arabic letters some keyboards type become the Persian ones.
+CLEAN = str.maketrans(
+    dict.fromkeys("\u200b\u200e\u200f\u202a\u202b\u202c\u2066\u2067\u2068\u2069\ufeff", " ")
+    | {"ي": "ی", "ك": "ک"}
+)
 _VULGAR = {"½": Decimal("0.5"), "¼": Decimal("0.25"), "¾": Decimal("0.75")}
+_VULGAR |= {"⅓": Decimal(1) / 3, "⅔": Decimal(2) / 3, "⅛": Decimal(1) / 8}
+_V = f"[{''.join(_VULGAR)}]"
 _D = "[0-9۰-۹٠-٩]"
-# Skip digits inside names such as B12, COVID-19 or omega-3.
-_NUMBER = re.compile(rf"(?<![A-Za-z0-9۰-۹٠-٩])(?<![A-Za-z]-)(?:{_D}+(?:[.,٫٬/]{_D}+)*[½¼¾]?|[½¼¾])")
+# The first mark may stand alone: ".5 mg" is half a milligram, not five.
+_NUMBER = re.compile(rf"(?<!{_D})(?:(?:(?<![\w.,٫/])[.,٫])?{_D}+(?:[.,٫٬/]{_D}+)*{_V}?|{_V})")
+# Skip digits inside names such as B12, COVID-19 or omega-3, unless a dose unit follows.
+_IN_NAME = re.compile(r"(?<=[A-Za-z])|(?<=[A-Za-z]-)")
+_DOSES = ("mass", "volume", "units", "time")
 # Words between two numbers that share the unit after the second, as in "5 to 10 mg".
 _DASH = r"\s?[-–—/]\s?"
 _RANGE = {
@@ -89,6 +100,12 @@ class Quantity:
 
 def _read(raw: str, lang: str) -> list[tuple[Decimal, Decimal | None]]:
     """Return one or more (value, other plausible reading) pairs for a number token."""
+    if raw[0] in ".,٫":
+        return (
+            [(Decimal("0." + raw[1:].translate(_ASCII)), None)]
+            if raw[1:].isdigit()
+            else _read(raw[1:], lang)
+        )
     if raw[-1] in _VULGAR:
         return [(Decimal(raw[:-1].translate(_ASCII) or 0) + _VULGAR[raw[-1]], None)]
     persian = not raw[0].isascii()
@@ -161,6 +178,7 @@ def extract(text: str, lang: str) -> list[Quantity]:
     """List the quantities in text, in order."""
     if lang not in LANGUAGES:
         raise ValueError(f"unsupported language {lang!r}, use one of {', '.join(LANGUAGES)}")
+    text = text.translate(CLEAN)
     found: list[Quantity] = []
     clocks = [m.span() for m in _CLOCK[lang].finditer(text)]
 
@@ -185,6 +203,8 @@ def extract(text: str, lang: str) -> list[Quantity]:
             readings = [(value + (Decimal("0.5") if tail["half"] else 0), None)]
         hit = match_unit(text, _GAP.match(text, end).end(), lang)
         unit, end = hit if hit else (None, end)
+        if _IN_NAME.match(text, m.start()) and not (unit and unit.dimension.startswith(_DOSES)):
+            continue
         for value, other in readings:
             add(m.start(), end, value, unit, False, other)
     for m in _WORD_NUMBER[lang].finditer(text):

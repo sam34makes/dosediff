@@ -23,30 +23,8 @@ def _unit(name: str, dimension: str, factor: str = "1") -> Unit:
 _J = "[\\s\u200c]*"
 _MILLI, _MICRO, _GRAM, _LITRE = f"میلی{_J}", f"میکرو{_J}", "گرم", "لیتر"
 
-# (unit, symbols shared by all languages, English, Persian, Italian). Order matters:
-# compound units come before their first part.
+# (unit, symbols shared by all languages, English, Persian, Italian).
 _TABLE = [
-    (
-        _unit("mg/kg", "mg/kg"),
-        r"mg\s?/\s?kg",
-        "",
-        rf"{_MILLI}{_GRAM}\s?(?:/|بر|به ازای هر)\s?کیلو{_J}{_GRAM}",
-        "",
-    ),
-    (
-        _unit("mg/dL", "mg/dL"),
-        r"mg\s?/\s?d[lL]",
-        "",
-        rf"{_MILLI}{_GRAM}\s?(?:/|بر|در)\s?دسی{_J}{_LITRE}",
-        "",
-    ),
-    (
-        _unit("mg/mL", "mg/mL"),
-        r"mg\s?/\s?m[lL]",
-        "",
-        rf"{_MILLI}{_GRAM}\s?(?:/|بر|در)\s?{_MILLI}{_LITRE}",
-        "",
-    ),
     (
         _unit("mmol/L", "mmol/L"),
         r"mmol\s?/\s?[lL]",
@@ -82,8 +60,13 @@ _TABLE = [
         r"واحد(?: بین‌المللی)?",
         r"unità(?: internazionali)?",
     ),
-    (_unit("g/dL", "g/dL"), r"g\s?/\s?d[lL]", "", rf"{_GRAM}\s?(?:/|بر|در)\s?دسی{_J}{_LITRE}", ""),
-    (_unit("mm", "length"), r"mm", r"millimet(?:er|re)s?", rf"{_MILLI}متر", r"millimetr[oi]"),
+    (
+        _unit("mm", "length"),
+        r"(?-i:mm|MM)",
+        r"millimet(?:er|re)s?",
+        rf"{_MILLI}متر",
+        r"millimetr[oi]",
+    ),
     (
         _unit("cm", "length", "10"),
         r"cm",
@@ -124,14 +107,64 @@ _TABLE = [
     (_unit("tablets", "tablets"), "", r"tablets?|pills?", r"قرص", r"compress[ae]|pastigli[ae]"),
     (_unit("capsules", "capsules"), "", r"capsules?", r"کپسول", r"capsul[ae]"),
     (_unit("drops", "drops"), "", r"drops?", r"قطره", r"gocc(?:ia|e)"),
+    (
+        _unit("teaspoons", "teaspoons"),
+        r"tsp",
+        r"teaspoon(?:ful)?s?",
+        rf"قاشق{_J}چای{_J}خوری",
+        r"cucchiain[oi]",
+    ),
+    (
+        _unit("tablespoons", "tablespoons"),
+        r"tbsp",
+        r"tablespoon(?:ful)?s?",
+        rf"قاشق{_J}(?:غذا{_J}خوری|سوپ{_J}خوری)",
+        r"cucchia(?:io|i)",
+    ),
+    (_unit("patches", "patches"), "", r"patch(?:es)?", r"چسب|برچسب", r"cerott[oi]"),
+    (_unit("sachets", "sachets"), "", r"sachets?", r"ساشه", r"bustin[ae]"),
+    (
+        _unit("ampoules", "ampoules"),
+        "",
+        r"ampoules?|vials?",
+        r"آمپول|ویال",
+        r"fial[ae]|flaconcin[oi]",
+    ),
     (_unit("puffs", "puffs"), "", r"puffs?", r"پاف", r"(?:puff|spruzz[oi]|inalazion[ei])"),
 ]
+
+# What a dose is divided by. Losing "/kg" changes the dose many times over.
+_PER = {
+    "en": r"(?:\s?/\s?|\sper\s)",
+    "fa": r"\s?(?:/|بر|به ازای هر|در)\s?",
+    "it": r"(?:\s?/\s?|\s(?:per|al|pro)\s)",
+}
+_DIVISORS = {
+    "kg": rf"kg|kilo(?:gram)?s?|chil[oi]|chilogramm[oi]|کیلو(?:{_J}{_GRAM})?",
+    "m²": r"m(?:2|²|\^2)|square met(?:er|re)|metro quadr(?:at)?o|متر مربع",
+    "mL": rf"ml|{_MILLI}{_LITRE}",
+    "dL": rf"dl|دسی{_J}{_LITRE}",
+    "L": rf"l|lit(?:er|re)|litro|{_LITRE}",
+}
+_TAILS = {
+    lang: re.compile(
+        per
+        + "(?:"
+        + "|".join(f"(?P<d{i}>{names})" for i, names in enumerate(_DIVISORS.values()))
+        + r")(?![\wÀ-ÿ'’²])",
+        re.IGNORECASE,
+    )
+    for lang, per in _PER.items()
+}
 
 _UNITS = {}
 for _i, _lang in enumerate(LANGUAGES):
     _rows = []
     for _u, _symbols, *_names in _TABLE:
-        _parts = [f"(?:{_symbols})" if _symbols else "", f"(?i:{_names[_i]})" if _names[_i] else ""]
+        _parts = [
+            f"(?i:{_symbols})" if _symbols else "",
+            f"(?i:{_names[_i]})" if _names[_i] else "",
+        ]
         _body = "|".join(p for p in _parts if p)
         # Persian nouns take short endings, as in ساعته or روزی.
         _end = r"(?:هٔ|ه|ی|\u0654|‌ها|ها|‌ای)?(?![\u0621-\u06cc])" if _lang == "fa" else ""
@@ -146,4 +179,8 @@ def match_unit(text: str, pos: int, lang: str) -> tuple[Unit, int] | None:
         found = pattern.match(text, pos)
         if found and (best is None or found.end() > best[1]):
             best = unit, found.end()
+    tail = _TAILS[lang].match(text, best[1]) if best else None
+    if tail:
+        unit, per = best[0], list(_DIVISORS)[int(tail.lastgroup[1:])]
+        best = Unit(f"{unit.name}/{per}", f"{unit.dimension}/{per}", unit.factor), tail.end()
     return best

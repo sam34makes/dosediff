@@ -2,7 +2,9 @@ from decimal import Decimal
 
 import pytest
 
-from dosediff import extract
+from dosediff import Quantity, extract
+
+TABLETS = extract("1 tablet", "en")[0].unit
 
 
 def read(text, lang):
@@ -72,6 +74,23 @@ def read(text, lang):
         ("vitamin B12, COVID-19 and omega-3", "en", []),
         ("one of the nurses", "en", []),
         ("نه، نخورید", "fa", []),
+        (".5 mg", "en", ["0.5 mg"]),
+        ("dose ,5 mg", "it", ["0.5 mg"]),
+        ("٫۵ میلی‌گرم", "fa", ["0.5 mg"]),
+        ("Lo prenda. 5 giorni", "it", ["5 days"]),
+        ("50 MCG", "en", ["50 mcg"]),
+        ("5 mM", "en", ["5"]),
+        ("80 units/kg", "en", ["80 units/kg"]),
+        ("15 mg per kg", "en", ["15 mg/kg"]),
+        ("۵ میکروگرم به ازای هر کیلوگرم", "fa", ["5 mcg/kg"]),
+        ("75 mg/m²", "it", ["75 mg/m²"]),
+        ("500 mg per l'infezione", "it", ["500 mg"]),
+        ("125 mg/5 mL", "en", ["125 mg", "5 mL"]),
+        ("Warfarin-5 mg q6h", "en", ["5 mg", "6 hours"]),
+        ("omega-3 capsules", "en", []),
+        ("⅓ tablet", "en", [str(Quantity("", Decimal(1) / 3, TABLETS, 0))]),
+        ("5\u200e mg", "en", ["5 mg"]),
+        ("۵ ميلي‌گرم", "fa", ["5 mg"]),
     ],
 )
 def test_reads_each_language(text, lang, expected):
