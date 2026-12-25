@@ -38,17 +38,24 @@ def _pairs(args) -> list[dict]:
         if args.files:
             raise ValueError("use either two files or --pairs")
         rows = []
-        for n, line in enumerate(args.pairs.read_text(encoding="utf-8").splitlines(), 1):
+        for n, line in enumerate(args.pairs.read_text(encoding="utf-8-sig").splitlines(), 1):
             if not line.strip():
                 continue
             row = json.loads(line)
             if not isinstance(row, dict) or not all(isinstance(row.get(k), str) for k in FIELDS):
                 raise ValueError(f"line {n}: expected text fields {', '.join(FIELDS)}")
+            if not (row["source"].strip() and row["target"].strip()):
+                raise ValueError(f"line {n}: the source or the translation is empty")
             rows.append({"id": str(row.get("id", n)), **{k: row[k] for k in FIELDS}})
+        if not rows:
+            raise ValueError(f"{args.pairs} has no pairs")
         return rows
     if len(args.files) != 2 or not args.target_lang:
         raise ValueError("give a source file, a translation file and --to")
-    source, target = (path.read_text(encoding="utf-8") for path in args.files)
+    source, target = (path.read_text(encoding="utf-8-sig") for path in args.files)
+    for path, text in zip(args.files, (source, target), strict=True):
+        if not text.strip():
+            raise ValueError(f"{path} is empty")
     values = (source, target, args.source_lang, args.target_lang)
     return [{"id": "1", **dict(zip(FIELDS, values, strict=True))}]
 

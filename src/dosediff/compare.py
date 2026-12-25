@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 
-from .extract import Quantity, extract, has_word
+from .extract import CLEAN, Quantity, extract, has_word
+from .periods import periods
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,38 @@ class Finding:
         }
 
 
+_LENGTHS = {"time", "months"}
+_FORMS = {"tablets", "capsules", "drops", "puffs", "patches", "sachets", "ampoules"}
+_FORMS |= {"teaspoons", "tablespoons"}
+
+
+def _same_number(a: Quantity, b: Quantity) -> bool:
+    """Whether only the unit differs. An article is a number in "one week" and "un cucchiaio"."""
+    if a.value != b.value:
+        return False
+    pair = {a.dimension, b.dimension}
+    return not (a.word and b.word and a.value == 1) or pair <= _LENGTHS or pair <= _FORMS
+
+
+def _periods(source: str, target: str, source_lang: str, target_lang: str) -> list[Finding]:
+    """Find a weekly dose that became daily, or a rate that lost its "/h"."""
+    left = periods(source.translate(CLEAN), source_lang)
+    right = periods(target.translate(CLEAN), target_lang)
+
+    def surplus(here, there):
+        return [
+            (q, strict and q.unit not in there)
+            for unit, hits in here.items()
+            for q, strict in hits[len(there.get(unit, ())) :]
+        ]
+
+    a, b = surplus(left, right), surplus(right, left)
+    findings = [Finding("unit_changed", x, y) for (x, _), (y, _) in zip(a, b, strict=False)]
+    # "Daily" is often left out or said another way, so on its own it is not a finding.
+    findings += [Finding("missing", x, None) for x, strict in a[len(b) :] if strict]
+    return findings + [Finding("added", None, y) for y, strict in b[len(a) :] if strict]
+
+
 def _pair(left: list, right: list, same) -> list[tuple[Quantity, Quantity]]:
     pairs = []
     for a in list(left):
@@ -77,7 +111,6 @@ def compare(
         [q for q in extract(text, lang) if q.unit or q.value not in skip]
         for text, lang in ((source, source_lang), (target, target_lang))
     )
-    of, to = list(left), list(right)
     equal = _pair(left, right, lambda a, b: a.dimension == b.dimension and a.size == b.size)
     matched = {(q.dimension, q.size) for pair in equal for q in pair}
     findings = [
@@ -85,7 +118,7 @@ def compare(
         for a, b in _pair(
             left,
             right,
-            lambda a, b: a.value == b.value and not (a.word and b.word and a.value == 1),
+            _same_number,
         )
     ]
     findings += [
@@ -93,22 +126,20 @@ def compare(
         for a, b in _pair(left, right, lambda a, b: a.dimension == b.dimension)
     ]
 
-    def explained(q, others, text, lang):
+    def explained(q, text, lang):
         """A small number may be a word, a repeat, or an article on the other side."""
         if q.unit is None:
             return has_word(text, lang, q.value)
-        if (q.dimension, q.size) in matched and has_word(text, lang, q.value):
+        if (q.dimension, q.size) in matched and (
+            q.dimension == "times" or has_word(text, lang, q.value)
+        ):
             return True  # "2 puffs ... 2 puffs" as "due spruzzi ... e due"
-        if not q.word:
-            return False
-        return (
-            q.value == 1 or has_word(text, lang, q.value) or any(o.value == q.value for o in others)
+        article = q.value == 1 and (
+            q.dimension not in _FORMS or re.match(r"an?\s", q.text, re.IGNORECASE)
         )
+        return q.word and (article or has_word(text, lang, q.value))
 
-    findings += [
-        Finding("missing", a, None) for a in left if not explained(a, to, target, target_lang)
-    ]
-    findings += [
-        Finding("added", None, b) for b in right if not explained(b, of, source, source_lang)
-    ]
+    findings += [Finding("missing", a, None) for a in left if not explained(a, target, target_lang)]
+    findings += [Finding("added", None, b) for b in right if not explained(b, source, source_lang)]
+    findings += _periods(source, target, source_lang, target_lang)
     return sorted(findings, key=lambda f: (f.source or f.target).start)
