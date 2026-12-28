@@ -41,3 +41,18 @@ def test_invalid_input_exits_two(tmp_path, capsys):
     assert main(["--pairs", str(path), "--ignore", "abc"]) == 2
     captured = capsys.readouterr()
     assert captured.err.count("dosediff:") == 6
+
+
+def test_nothing_to_compare_is_not_a_pass(tmp_path, capsys):
+    source, blank, pairs = tmp_path / "en.txt", tmp_path / "it.txt", tmp_path / "pairs.jsonl"
+    source.write_text("Stop taking warfarin.", encoding="utf-8")
+    blank.write_text(" \n", encoding="utf-8")
+    assert main([str(source), str(blank), "--to", "it"]) == 2
+    pairs.write_text("", encoding="utf-8")
+    assert main(["--pairs", str(pairs)]) == 2
+    row = {"source": "Stop.", "target": "", "source_lang": "en", "target_lang": "it"}
+    pairs.write_text(json.dumps(row), encoding="utf-8")
+    assert main(["--pairs", str(pairs), "--json"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "line 1" in captured.err
